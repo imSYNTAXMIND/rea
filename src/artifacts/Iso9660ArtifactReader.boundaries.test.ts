@@ -277,15 +277,26 @@ it("reports an unterminated multi-extent file at its last flags byte", async () 
   await rejectsAt(bytes, "malformed", first + 25, "file_flags");
 });
 
-it("rejects a nonzero padding byte after an even-length identifier", async () => {
-  const { bytes, layout } = buildIso9660Image({
-    files: [{ path: "ab", bytes: Buffer.from("x") }],
-  });
-  // "ab;1" has four bytes, so a padding byte follows it.
-  const offset = layout.primaryRecords.get("ab")! + 33 + 4;
-  bytes[offset] = 0x20;
-  await rejectsAt(bytes, "malformed", offset, "padding_field");
-});
+it.each([false, true])(
+  "accepts a nonzero padding byte after an even-length identifier (joliet: %s)",
+  async (joliet) => {
+    const { bytes, layout } = buildIso9660Image({
+      joliet,
+      files: [{ path: "ab", bytes: Buffer.from("x") }],
+    });
+    // Both trees store an even-length identifier (four latin1 bytes in the
+    // primary tree, eight UCS-2 bytes in Joliet), so each has a padding byte.
+    for (const records of [layout.primaryRecords, layout.jolietRecords]) {
+      const record = records.get("ab");
+      if (record === undefined) continue;
+      bytes[record + 33 + bytes[record + 32]!] = 0x20;
+    }
+    const snapshot = await scanCanonicalArtifactInventory(await fixture(bytes));
+    expect(
+      snapshot.occurrences.find((row) => row.logical_path === "ab"),
+    ).toMatchObject({ declared_size: 1, hash_status: "verified" });
+  },
+);
 
 it("rejects an odd final record before the sector padding", async () => {
   const { bytes, layout } = buildIso9660Image({

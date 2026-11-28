@@ -685,6 +685,19 @@ it("renames unsafe identifiers deterministically and keeps names unique", () => 
   ]);
 });
 
+it("ignores a nonzero padding byte after an even-length identifier", () => {
+  const record = Buffer.alloc(38);
+  record[0] = 38;
+  record.writeUInt16LE(1, 28);
+  record.writeUInt16BE(1, 30);
+  record[32] = 4;
+  record.write("AB;1", 33, "latin1");
+  record[37] = 0x20;
+  expect(
+    iso9660DirectoryRecordAt(record, 0, 4096, 38).identifier.toString("latin1"),
+  ).toBe("AB;1");
+});
+
 it("requires the padding byte an even-length identifier needs to fit its record", () => {
   // A 37-byte record holds a 4-byte identifier but not its padding byte.
   const record = Buffer.alloc(37);
